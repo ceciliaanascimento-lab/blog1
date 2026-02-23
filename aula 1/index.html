@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meu BLOG Persistente! ✨</title>
+    <style>
+        :root {
+            --primary-pink: #ff85a2;
+            --dark-pink: #f73378;
+            --soft-pink: #fce4ec;
+            --bg-body: #ffc1d1;
+            --white: #ffffff;
+            --shadow: 0 8px 0px rgba(0,0,0,0.05);
+            --border-radius: 30px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Comic Sans MS', sans-serif; }
+
+        body {
+            background-color: var(--bg-body);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 30px;
+        }
+
+        .container { width: 100%; max-width: 500px; }
+
+        .header {
+            text-align: center;
+            color: var(--white);
+            text-shadow: 2px 2px var(--dark-pink);
+            margin-bottom: 30px;
+        }
+
+        .diary-card {
+            background: var(--white);
+            padding: 20px;
+            border-radius: var(--border-radius);
+            border: 4px solid var(--primary-pink);
+            box-shadow: var(--shadow);
+            margin-bottom: 30px;
+        }
+
+        .diary-card__username {
+            width: 100%;
+            padding: 10px 15px;
+            border: 2px solid var(--soft-pink);
+            border-radius: 15px;
+            margin-bottom: 10px;
+            outline: none;
+            color: var(--dark-pink);
+            font-weight: bold;
+        }
+
+        .diary-card__input {
+            width: 100%;
+            height: 100px;
+            padding: 15px;
+            border: 2px dashed var(--primary-pink);
+            border-radius: 15px;
+            background-color: var(--soft-pink);
+            margin-bottom: 10px;
+            outline: none;
+            resize: none;
+        }
+
+        #js-image-preview {
+            width: 100%;
+            max-height: 200px;
+            object-fit: cover;
+            border-radius: 10px;
+            margin-bottom: 10px;
+            display: none;
+            border: 2px solid var(--primary-pink);
+        }
+
+        .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+        .btn {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 30px;
+            font-weight: bold;
+            cursor: pointer;
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            transition: all 0.2s;
+        }
+
+        .btn:hover { filter: brightness(1.1); transform: translateY(-2px); }
+        .btn--post { background-color: var(--dark-pink); color: white; }
+        .btn--image { background-color: #fff; color: var(--dark-pink); border: 2px solid var(--primary-pink); }
+        .btn--delete { background-color: #ffebf0; color: var(--dark-pink); font-size: 0.7rem; width: fit-content; margin-top: 10px; border: 1px solid var(--primary-pink); }
+
+        .post {
+            background: var(--white);
+            padding: 15px;
+            border-radius: 15px;
+            margin-bottom: 15px;
+            border-left: 8px solid var(--dark-pink);
+            animation: popIn 0.3s ease;
+        }
+
+        .post__user { color: var(--dark-pink); font-weight: bold; display: block; margin-bottom: 5px; }
+        .post__text { color: #555; word-wrap: break-word; white-space: pre-wrap; }
+        .post__image { width: 100%; border-radius: 10px; margin-top: 10px; border: 2px solid var(--soft-pink); }
+        .post__date { font-size: 0.7rem; color: var(--primary-pink); margin-top: 5px; display: block; }
+
+        @keyframes popIn { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        #file-input { display: none; }
+    </style>
+</head>
+<body>
+
+    <header class="header">
+        <h1>✨ Meu BLOG ✨</h1>
+    </header>
+
+    <main class="container">
+        <section class="diary-card">
+            <input type="text" id="js-username" class="diary-card__username" placeholder="Seu nome...">
+            <textarea id="js-input" class="diary-card__input" placeholder="No que você está pensando?"></textarea>
+            <img id="js-image-preview">
+            <div class="actions">
+                <input type="file" id="file-input" accept="image/*">
+                <button onclick="document.getElementById('file-input').click()" class="btn btn--image">🖼️ Foto</button>
+                <button onclick="postar()" class="btn btn--post">Postar!</button>
+            </div>
+        </section>
+
+        <div id="js-feed"></div>
+    </main>
+
+    <script>
+        const input = document.getElementById('js-input');
+        const userInput = document.getElementById('js-username');
+        const fileInput = document.getElementById('file-input');
+        const preview = document.getElementById('js-image-preview');
+        const feed = document.getElementById('js-feed');
+        let imagemBase64 = "";
+
+        // 1. CARREGAR AO INICIAR
+        window.onload = () => {
+            userInput.value = localStorage.getItem('blog_user') || "";
+            const postsSalvos = JSON.parse(localStorage.getItem('meus_posts_v1') || "[]");
+            postsSalvos.forEach(post => renderizarPost(post));
+        };
+
+        // Salvar nome conforme digita
+        userInput.addEventListener('input', () => {
+            localStorage.setItem('blog_user', userInput.value);
+        });
+
+        fileInput.addEventListener('change', function() {
+            if (this.files[0]) exibirPreview(this.files[0]);
+        });
+
+        // Permitir colar imagem (Ctrl+V)
+        input.addEventListener('paste', (e) => {
+            const item = Array.from(e.clipboardData.items).find(x => x.type.indexOf("image") !== -1);
+            if (item) exibirPreview(item.getAsFile());
+        });
+
+        function exibirPreview(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                imagemBase64 = e.target.result;
+                preview.src = imagemBase64;
+                preview.style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // FUNÇÃO POSTAR CONSERTADA
+        function postar() {
+            const texto = input.value.trim();
+            const nome = userInput.value.trim() || "Anônimo";
+
+            if (texto === "" && !imagemBase64) {
+                alert("Escreva algo antes de postar! ✨");
+                return;
+            }
+
+            const postObj = {
+                id: Date.now(),
+                usuario: nome,
+                texto: texto,
+                imagem: imagemBase64,
+                data: new Date().toLocaleString('pt-BR')
+            };
+
+            // Salva no LocalStorage do navegador
+            const posts = JSON.parse(localStorage.getItem('meus_posts_v1') || "[]");
+            posts.push(postObj);
+            localStorage.setItem('meus_posts_v1', JSON.stringify(posts));
+
+            renderizarPost(postObj);
+
+            // Limpa os campos
+            input.value = "";
+            imagemBase64 = "";
+            preview.style.display = 'none';
+            fileInput.value = "";
+        }
+
+        function renderizarPost(post) {
+            const div = document.createElement('article');
+            div.className = 'post';
+            div.id = `post-${post.id}`;
+            div.innerHTML = `
+                <span class="post__user">@${post.usuario}</span>
+                <p class="post__text">${post.texto}</p>
+                ${post.imagem ? `<img src="${post.imagem}" class="post__image">` : ''}
+                <span class="post__date">${post.data}</span>
+                <button onclick="removerPost(${post.id})" class="btn btn--delete">Apagar 🗑️</button>
+            `;
+            feed.prepend(div);
+        }
+
+        function removerPost(id) {
+            if (confirm("Apagar esta postagem?")) {
+                let posts = JSON.parse(localStorage.getItem('meus_posts_v1') || "[]");
+                posts = posts.filter(p => p.id !== id);
+                localStorage.setItem('meus_posts_v1', JSON.stringify(posts));
+                document.getElementById(`post-${id}`).remove();
+            }
+        }
+    </script>
+</body>
+</html>
